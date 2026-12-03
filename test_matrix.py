@@ -5442,6 +5442,20 @@ i4 main(v.) {
                                                       N.LiteralExpr(1, 1, "1"))) is None
         assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "&&", N.LiteralExpr(1, 1, "1"),
                                                       N.IdentExpr(1, 1, "nope"))) is None
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "&&", N.LiteralExpr(1, 1, "1"),
+                                                      N.LiteralExpr(1, 1, "2"))) == 1
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "||", N.LiteralExpr(1, 1, "0"),
+                                                      N.LiteralExpr(1, 1, "2"))) == 1
+        for expr in (
+            N.BinaryExpr(1, 1, ">>", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "64")),
+            N.BinaryExpr(1, 1, ">>", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "-1")),
+        ):
+            try:
+                p._eval_const_int_expr(expr)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected const shift rejection")
         for op, a, b, want in (
             ("+", "7", "2", 9), ("-", "7", "2", 5), ("*", "7", "2", 14),
             ("/", "7", "2", 3), ("%", "7", "2", 1), ("/", "-7", "2", -3),
@@ -5458,6 +5472,28 @@ i4 main(v.) {
         assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "||", N.LiteralExpr(1, 1, "1"),
                                                       N.IdentExpr(1, 1, "nope"))) == 1
         p._validate_attribute(Token("IDENT", "nonnull", 1, 1, 0), "nonnull", ["1"])
+        i4 = BaseType(1, 1, "i4")
+        for expr in (
+            N.BinaryExpr(1, 1, ">>", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "64")),
+            N.BinaryExpr(1, 1, "<<", N.LiteralExpr(1, 1, "-1"), N.LiteralExpr(1, 1, "1")),
+        ):
+            try:
+                p._check_const_ub(expr, i4, i4)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected constant UB: " + expr.op)
+        for expr in (
+            N.BinaryExpr(1, 1, "+", N.LiteralExpr(1, 1, "2147483647"), N.LiteralExpr(1, 1, "1")),
+            N.BinaryExpr(1, 1, "-", N.LiteralExpr(1, 1, "-2147483648"), N.LiteralExpr(1, 1, "1")),
+            N.BinaryExpr(1, 1, "*", N.LiteralExpr(1, 1, "2147483647"), N.LiteralExpr(1, 1, "2")),
+        ):
+            try:
+                p._check_const_ub(expr, i4, i4)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected signed overflow: " + expr.op)
         try:
             p._validate_non_void_var(ArrayType(1, 1, BaseType(1, 1, "void"),
                                                N.LiteralExpr(1, 1, "2", "INT_NUM")),
@@ -5523,6 +5559,163 @@ i4 main(v.) {
 
     assert_ok("100. parser", "type inference cast/unary/index error branches", test_infer_expr_errors)
 
+
+    # Layer 101: type inference binary/member/call branches
+    def test_infer_binary_errors():
+        from sigilc_core import nodes as N
+        from sigilc_core.lexer import Token
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.parser import Parser
+        from sigilc_core.type_system import ArrayType, BaseType, PointerType
+        p = Parser([], "infer-binary.sigil")
+        i4 = BaseType(1, 1, "i4")
+        void = BaseType(1, 1, "void")
+        arr = ArrayType(1, 1, i4, N.LiteralExpr(1, 1, "2"))
+        p.scopes[0]["a"] = arr
+        p.scopes[0]["c"] = BaseType(1, 1, "i4", is_const=True)
+        p.scopes[0]["s"] = BaseType(1, 1, "struct S")
+        p.struct_fields["S"] = {"x": i4}
+        assert p._infer_expr_type(N.TnxFnExpr(1, 1, "fn")).c_name == "uintptr_t"
+        for expr in (
+            N.MemberExpr(1, 1, N.IdentExpr(1, 1, "a"), "x", True),
+            N.MemberExpr(1, 1, N.IdentExpr(1, 1, "a"), "x", False),
+        ):
+            try:
+                p._infer_expr_type(expr)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected infer rejection")
+        try:
+            p._infer_expr_type(N.CallExpr(1, 1, N.LiteralExpr(1, 1, "1"), []))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected non-function call rejection")
+        bad = [
+            N.BinaryExpr(1, 1, "&&", N.IdentExpr(1, 1, "s"), N.IdentExpr(1, 1, "s")),
+            N.BinaryExpr(1, 1, "==", N.IdentExpr(1, 1, "s"), N.IdentExpr(1, 1, "s")),
+            N.BinaryExpr(1, 1, "<", N.IdentExpr(1, 1, "s"), N.IdentExpr(1, 1, "s")),
+            N.BinaryExpr(1, 1, "+", N.LiteralExpr(1, 1, "1"), N.IdentExpr(1, 1, "a")),
+            N.BinaryExpr(1, 1, "-", N.IdentExpr(1, 1, "a"), N.LiteralExpr(1, 1, "1")),
+            N.BinaryExpr(1, 1, "-", N.IdentExpr(1, 1, "a"), N.IdentExpr(1, 1, "a")),
+            N.BinaryExpr(1, 1, "*", N.IdentExpr(1, 1, "a"), N.IdentExpr(1, 1, "a")),
+            N.BinaryExpr(1, 1, "%", N.LiteralExpr(1, 1, "1.0", "FLOAT_NUM"),
+                          N.LiteralExpr(1, 1, "2.0", "FLOAT_NUM")),
+        ]
+        for expr in bad:
+            try:
+                p._infer_expr_type(expr)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected binary rejection: " + expr.op)
+        tok = Token("OP_ASSIGN", "m,", 1, 1, 0)
+        try:
+            p._check_modifiable_lvalue(N.LiteralExpr(1, 1, "1"), tok)
+        except SemanticError:
+            pass
+        try:
+            p._check_modifiable_lvalue(N.IdentExpr(1, 1, "c"), tok)
+        except SemanticError:
+            pass
+        try:
+            p._check_modifiable_lvalue(N.IdentExpr(1, 1, "a"), tok)
+        except SemanticError:
+            pass
+        try:
+            p._check_compound_assign_types("OP_ASSIGN", i4, arr, tok)
+        except SemanticError:
+            pass
+        try:
+            p._check_compound_assign_types("OP_MUL_ASSIGN", arr, i4, tok)
+        except SemanticError:
+            pass
+        # incomplete pointer / array deref / non-lvalue / bitwise branches
+        p._infer_expr_type(N.UnaryExpr(1, 1, "*", N.IdentExpr(1, 1, "a")))
+        for expr in (
+            N.UnaryExpr(1, 1, "*", N.CastExpr(1, 1, PointerType(1, 1, void), N.LiteralExpr(1, 1, "1"))),
+            N.UnaryExpr(1, 1, "?", N.LiteralExpr(1, 1, "1")),
+            N.IndexExpr(1, 1, N.CastExpr(1, 1, PointerType(1, 1, void), N.LiteralExpr(1, 1, "1")),
+                          N.LiteralExpr(1, 1, "0")),
+        ):
+            try:
+                p._infer_expr_type(expr)
+            except SemanticError:
+                pass
+        p.struct_fields["S"] = {"x": i4}
+        try:
+            p._infer_expr_type(N.MemberExpr(1, 1, N.CastExpr(1, 1, BaseType(1, 1, "S"), N.LiteralExpr(1, 1, "1")), "y", False))
+        except SemanticError:
+            pass
+        p.scopes[0]["v"] = BaseType(1, 1, "S", is_volatile=True)
+        p._infer_expr_type(N.MemberExpr(1, 1, N.IdentExpr(1, 1, "v"), "x", False))
+        try:
+            p._check_compound_assign_types("OP_ASSIGN", i4, BaseType(1, 1, "S"), tok)
+        except SemanticError:
+            pass
+        try:
+            p._infer_expr_type(N.IndexExpr(1, 1, N.IdentExpr(1, 1, "s"), N.LiteralExpr(1, 1, "0")))
+        except SemanticError:
+            pass
+        try:
+            p._infer_expr_type(N.MemberExpr(1, 1, N.IdentExpr(1, 1, "s"), "x", False))
+        except SemanticError:
+            pass
+        try:
+            p._infer_expr_type(N.BinaryExpr(1, 1, "-", N.IdentExpr(1, 1, "s"), N.IdentExpr(1, 1, "s")))
+        except SemanticError:
+            pass
+        p.checked = True
+        pa = N.CastExpr(1, 1, PointerType(1, 1, i4), N.LiteralExpr(1, 1, "1"))
+        try:
+            p._infer_expr_type(N.BinaryExpr(1, 1, "<", pa, pa))
+        except SemanticError:
+            pass
+
+    assert_ok("101. parser", "binary/member/call/lvalue/compound-assign branches", test_infer_binary_errors)
+
+
+    # Layer 102: parameter/provenance/local-region helper branches
+    def test_param_local_region_helpers():
+        from sigilc_core import nodes as N
+        from sigilc_core.lexer import Token
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.packages import PackageTable, _check_local_region, _mark_local_region
+        from sigilc_core.parser import Parser
+        p = Parser([], "param-helpers.sigil")
+        p.param_names = {"a"}
+        assert p._param_name(None) is None
+        assert p._param_name(N.IdentExpr(1, 1, "a")) == "a"
+        assert p._param_name(N.BinaryExpr(1, 1, "+", N.IdentExpr(1, 1, "a"), N.LiteralExpr(1, 1, "1"))) == "a"
+        assert p._param_name(N.CastExpr(1, 1, __import__("sigilc_core.type_system", fromlist=["BaseType"]).BaseType(1, 1, "i4"), N.IdentExpr(1, 1, "a"))) == "a"
+        assert p._param_name(N.IndexExpr(1, 1, N.IdentExpr(1, 1, "a"), N.LiteralExpr(1, 1, "0"))) == "a"
+        assert p._param_name(N.MemberExpr(1, 1, N.IdentExpr(1, 1, "a"), "x", False)) == "a"
+        assert p._try_const(N.BinaryExpr(1, 1, "/", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "0"))) is None
+        class P:
+            filename = "pkg-region.sigil"
+            pkgs = PackageTable()
+            func_sigs = {"f": (None, None)}
+            func_defined = set()
+            scopes = [{}]
+            cur_func_name = "f"
+        q = P()
+        _mark_local_region(q, "1", "f")
+        q.pkgs.local_regions["2"] = ("f", 1)
+        q.cur_func_name = "g"
+        try:
+            _check_local_region(q, "2", Token("PKG1", "1", 1, 1, 0))
+        except SemanticError:
+            pass
+        q.cur_func_name = "f"
+        q.scopes = []
+        try:
+            _check_local_region(q, "2", Token("PKG1", "1", 1, 1, 0))
+        except SemanticError:
+            pass
+
+    assert_ok("102. parser", "param/provenance/local-region helper branches", test_param_local_region_helpers)
+
     # === end of tests: new layers go above this line ===
 
     if failures:
@@ -5530,7 +5723,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 100-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 102-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()
