@@ -4833,6 +4833,8 @@ i4 main(v.) {
             "u4 x m, 0b;",
             "i4 x m, 0778;",
             "i4 x m, 1uuu;",
+            "i4 x m, 1.2.3;",
+            "c1 c m, 'a;",
             "i4 x m, 1..;",
             "c1 c m, ';",
             "c1 c m, 'unterminated;",
@@ -4909,6 +4911,11 @@ i4 main(v.) {
             pp.left.sem_type = p
             pp.right.sem_type = p
             assert N.emit_expr(pp)
+            pp3 = N.BinaryExpr(1, 1, "-", N.IdentExpr(1, 1, "p"), N.IdentExpr(1, 1, "q"))
+            pp3.sem_type = p
+            pp3.left.sem_type = p
+            pp3.right.sem_type = p
+            assert N.emit_expr(pp3)
             pp2 = N.BinaryExpr(1, 1, "+", N.IdentExpr(1, 1, "p"), N.IdentExpr(1, 1, "q"))
             pp2.sem_type = p
             pp2.left.sem_type = p
@@ -5068,6 +5075,13 @@ i4 main(v.) {
             "!1! P; !1! m, x; i4 main(v.) { o! i4 a m, 1; !2! m, !/1/!; r; 0; }",
             "!1! P; i4 f(v.) { o! i4 a m, 1; !1! m, a; r; 0; } i4 main(v.) { r; !/1/!(); }",
             "!1! P; !>1<! f1 f2; i4 f1(v.) { r; 0; }",
+            "!1! m, !2!;",
+            "!1! P; !1! m, !/2/!;",
+            "!1! P; !1! m, f; !1! m, f; i4 f(v.) { r; 0; }",
+            "!1!! M; !1! m, x;",
+            "i4 f(v.) { o! i4 a m, 1; !1! m, a; !2! m, !/1/!; r; 0; }",
+            "i4 f(v.) { o! i4 a m, 1; !1! m, a; r; 0; } i4 main(v.) { r; !/1/!(); }",
+            "!1! P; !>1<! f1 f2; i4 f1(v.) { r; 0; } i4 f2(v.) { r; 1; }",
         ]
         for src in cases:
             try:
@@ -5082,8 +5096,8 @@ i4 main(v.) {
     def test_codegen_stmt_direct():
         from sigilc_core import nodes as N
         from sigilc_core.codegen import CodeGenerator
-        from sigilc_core.type_system import ArrayType, BaseType
-        g = CodeGenerator("direct.sigil", line_directives=False)
+        from sigilc_core.type_system import ArrayType, BaseType, PointerType
+        g = CodeGenerator("direct.sigil", line_directives=False, checked_arith=True)
         lit = N.LiteralExpr(1, 1, "1")
         assert g._format_inline_stmt(None) == ""
         assert "1" in g._format_inline_stmt(N.ExprStmt(1, 1, lit))
@@ -5107,7 +5121,7 @@ i4 main(v.) {
         mem = N.MemberExpr(1, 1, N.IdentExpr(1, 1, "s"), "b", False)
         mem.is_bitfield = True
         mem.sem_type = BaseType(1, 1, "u4")
-        mem.base.sem_type = BaseType(1, 1, "u4")
+        mem.base.sem_type = PointerType(1, 1, BaseType(1, 1, "u4"))
         g.gen_stmt(N.AssignStmt(1, 1, "+=", mem, lit), 0)
 
     assert_ok("93. codegen", "inline stmt/preproc/slice/else/external unknown branches", test_codegen_stmt_direct)
@@ -5116,7 +5130,7 @@ i4 main(v.) {
     # Layer 94: netlist synthetic state branches
     def test_netlist_synthetic():
         from sigilc_core.confine import Confinement
-        from sigilc_core.netlist import _field_text, _type_name, render_netlist
+        from sigilc_core.netlist import _field_text, _type_name, render_graph, render_netlist
         from sigilc_core.nodes import LiteralExpr
         from sigilc_core.packages import PackageTable
         from sigilc_core.type_system import ArrayType, BaseType
@@ -5130,16 +5144,19 @@ i4 main(v.) {
         f = Fake()
         p = f.pkgs
         u4 = BaseType(1, 1, "u4")
-        p.packages = {"1": "F", "2": "B", "3": "T", "4": "S"}
-        p.slot_types = {"1": u4, "2": u4, "3": u4, "4": u4}
-        p.local = {"1": "r", "2": "x", "4": "z"}
+        p.packages = {"1": "F", "2": "B", "3": "T", "4": "S", "5": "L"}
+        p.slot_types = {"1": u4, "2": u4, "3": u4, "4": u4, "5": u4}
+        p.local = {"1": "r", "2": "x", "4": "z", "5": "q"}
         p.fields = {
             "1": (u4, 0, 8, None, "r"),
             "2": (u4, 1, 8, 0, "r"),
+            "6": (u4, 2, 8, None, "r"),
+            "7": (u4, 3, 8, None, "r"),
         }
+        p.slot_types["6"] = u4
         p.targets = {"B": "x"}
         p.aliases = {"B": "x"}
-        p.local_alias = {"y": 4}
+        p.local_alias = {"y": 5}
         p.armed = {"3"}
         p.arm_sites = {"3": (1, 1)}
         p.armed_bound = {}
@@ -5149,6 +5166,7 @@ i4 main(v.) {
         f.confine.confined = {"1": {"f1"}}
         out = render_netlist(f)
         assert "[fields]" in out and "[landmines]" in out and "unbound" in out
+        assert render_graph(f)
         assert _type_name(ArrayType(1, 1, u4, LiteralExpr(1, 1, "2", "INT_NUM"), size_val=2)) == "arraytype"
         from sigilc_core.type_system import TypeNode
         assert _type_name(TypeNode(1, 1)) == "typenode"
@@ -5177,6 +5195,7 @@ i4 main(v.) {
             assert _rename_function_calls("add(1);", {"add": "x"}) == "x(1);"
             assert _rename_function_calls("x(1);", {"add": "x"}) == "x(1);"
         assert format_source("a ,b\n")
+        assert format_source("a, ,b\n")
         assert format_source("x /* open\n")
 
         work = tempfile.mkdtemp(prefix="api-fallback-")
@@ -5247,6 +5266,23 @@ i4 main(v.) {
             pass
         else:
             raise AssertionError("expected eat error")
+        p.tokens = [Token("KW_ATTR", "a@", 1, 1, 0), Token("LPAREN", "(", 1, 2, 0), Token("RPAREN", ")", 1, 3, 0)]
+        p.pos = 0
+        try:
+            p.parse_attrs()
+        except ParseError:
+            pass
+        else:
+            raise AssertionError("expected empty attribute group rejection")
+        p.tokens = [Token("KW_ATTR", "a@", 1, 1, 0), Token("LPAREN", "(", 1, 2, 0),
+                    Token("IDENT", "unused", 1, 3, 0), Token("LPAREN", "(", 1, 4, 0), Token("RPAREN", ")", 1, 5, 0)]
+        p.pos = 0
+        try:
+            p.parse_attrs()
+        except ParseError:
+            pass
+        else:
+            raise AssertionError("expected empty attribute args rejection")
         p.tokens = []
         assert p._is_type_start_at(0) is False
         p.tokens = [Token("LPAREN", "(", 1, 1, 0), Token("KW_PTR", "p*", 1, 2, 0), Token("TYPE_INT", "u4", 1, 3, 0)]
@@ -5313,7 +5349,15 @@ i4 main(v.) {
             f.write("i4 main(v.) {\n")
         rc, _out, err = run("--netlist", bad_syntax)
         assert rc == 1
-        rc, _out, err = run("--build", work, "--asan", "--tsan")
+        proj = os.path.join(work, "proj")
+        os.makedirs(proj)
+        with open(os.path.join(proj, "main.sigil"), "w", encoding="utf-8") as f:
+            f.write("i4 main(v.) { r; 0; }\n")
+        rc, _out, err = run("--build", proj, "--asan", "--tsan")
+        assert rc == 2
+        rc, _out, err = run(os.path.join(proj, "main.sigil"), "--asan", "--tsan")
+        assert rc == 2
+        rc, _out, err = run(os.path.join(proj, "main.sigil"), "--trap-trace", "--shadow-stack")
         assert rc == 2
 
     assert_ok("97. cli", "CLI missing/dir/binary/preprocessor guards", test_cli_input_guards)
@@ -5363,6 +5407,68 @@ i4 main(v.) {
 
     assert_ok("98. parser", "provenance/restricted/call helper branches", test_parser_provenance_helpers)
 
+
+    # Layer 99: constant evaluator direct branches
+    def test_const_eval_direct():
+        from sigilc_core import nodes as N
+        from sigilc_core.lexer import Token
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.parser import Parser
+        from sigilc_core.type_system import ArrayType, BaseType
+        p = Parser([], "const-eval.sigil")
+        assert p._eval_const_int_expr(N.LiteralExpr(1, 1, "bad", "INT_NUM")) is None
+        assert p._eval_const_int_expr(N.LiteralExpr(1, 1, "'\x41'", "CHAR")) == 65
+        assert p._eval_const_int_expr(N.LiteralExpr(1, 1, "'\101'", "CHAR")) == 65
+        assert p._eval_const_int_expr(N.LiteralExpr(1, 1, r"'\q'", "CHAR")) is None
+        assert p._eval_const_int_expr(N.CastExpr(1, 1, BaseType(1, 1, "int32_t"), N.LiteralExpr(1, 1, "7"))) == 7
+        assert p._eval_const_int_expr(N.CastExpr(1, 1, BaseType(1, 1, "float"), N.LiteralExpr(1, 1, "7"))) is None
+        assert p._eval_const_int_expr(N.UnaryExpr(1, 1, "+", N.LiteralExpr(1, 1, "7"))) == 7
+        assert p._eval_const_int_expr(N.UnaryExpr(1, 1, "~", N.LiteralExpr(1, 1, "7"))) == ~7
+        assert p._eval_const_int_expr(N.UnaryExpr(1, 1, "!", N.LiteralExpr(1, 1, "0"))) == 1
+        assert p._eval_const_int_expr(N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"),
+                                                        N.LiteralExpr(1, 1, "2"),
+                                                        N.LiteralExpr(1, 1, "3"))) == 2
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "&&", N.LiteralExpr(1, 1, "0"),
+                                                    N.LiteralExpr(1, 1, "2"))) == 0
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "||", N.LiteralExpr(1, 1, "0"),
+                                                    N.LiteralExpr(1, 1, "2"))) == 1
+        try:
+            p._eval_const_int_expr(N.UnaryExpr(1, 1, "-", N.LiteralExpr(1, 1, "18446744073709551615")))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected 64-bit overflow")
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "+", N.IdentExpr(1, 1, "nope"),
+                                                      N.LiteralExpr(1, 1, "1"))) is None
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "&&", N.LiteralExpr(1, 1, "1"),
+                                                      N.IdentExpr(1, 1, "nope"))) is None
+        for op, a, b, want in (
+            ("+", "7", "2", 9), ("-", "7", "2", 5), ("*", "7", "2", 14),
+            ("/", "7", "2", 3), ("%", "7", "2", 1), ("/", "-7", "2", -3),
+            ("%", "-7", "2", -1), ("<<", "3", "2", 12), (">>", "12", "2", 3),
+            ("|", "6", "3", 7), ("&", "6", "3", 2), ("^", "6", "3", 5),
+            ("==", "6", "6", 1), ("!=", "6", "3", 1), ("<", "3", "6", 1),
+            ("<=", "6", "6", 1), (">", "7", "6", 1), (">=", "6", "6", 1),
+        ):
+            assert p._eval_const_int_expr(N.BinaryExpr(1, 1, op, N.LiteralExpr(1, 1, a),
+                                                        N.LiteralExpr(1, 1, b))) == want, op
+        assert p._eval_const_int_expr(N.TernaryExpr(1, 1, N.IdentExpr(1, 1, "nope"),
+                                                        N.LiteralExpr(1, 1, "1"),
+                                                        N.LiteralExpr(1, 1, "2"))) is None
+        assert p._eval_const_int_expr(N.BinaryExpr(1, 1, "||", N.LiteralExpr(1, 1, "1"),
+                                                      N.IdentExpr(1, 1, "nope"))) == 1
+        p._validate_attribute(Token("IDENT", "nonnull", 1, 1, 0), "nonnull", ["1"])
+        try:
+            p._validate_non_void_var(ArrayType(1, 1, BaseType(1, 1, "void"),
+                                               N.LiteralExpr(1, 1, "2", "INT_NUM")),
+                                     Token("IDENT", "a", 1, 1, 0))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected array of void rejection")
+
+    assert_ok("99. parser", "constant evaluator/void-array direct branches", test_const_eval_direct)
+
     # === end of tests: new layers go above this line ===
 
     if failures:
@@ -5370,7 +5476,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 98-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 99-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()
