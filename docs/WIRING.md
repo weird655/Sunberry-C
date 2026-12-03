@@ -437,7 +437,7 @@ sigilc --build src --netlist --netlist-format html -o project.html # 跨文件�
 - 图模式输出 `objects` + `morphisms`（有向多重图，不是树）；包、目标、字段、组、门、地雷都是对象
 - `--build DIR --netlist` 合并整个项目：文件节点、共享命名空间、跨文件 `uses` 边
 - HTML 模式自带 SVG 视图：节点拖拽、画布缩放/平移、点节点看入/出边、集合框、并行边曲线
-- 示例源码：[`docs/netgraph-src/`](docs/netgraph-src/)；截图：[`docs/netgraph-2d.png`](docs/netgraph-2d.png) / [`docs/viewer.png`](docs/viewer.png)
+- 示例源码：[`docs/netgraph-src/`](netgraph-src/)；截图：[`docs/netgraph-2d.png`](netgraph-2d.png) / [`docs/viewer.png`](viewer.png)
 - **单文件**，不跨文件
 - `--trap-trace` 与 `--shadow-stack` 互斥、默认关；调试用，不进 release
 - `--shadow-stack` 不是生命周期检查

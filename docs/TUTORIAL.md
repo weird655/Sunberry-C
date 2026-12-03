@@ -712,7 +712,7 @@ cursor_hub  ──►  &free_slot
                  (u4 ***，指向槽位指针本身)
 ```
 
-完整源码（[`examples/pool.sigil`](examples/pool.sigil)，关键步骤有注释）：
+完整源码（[`examples/pool.sigil`](../examples/pool.sigil)，关键步骤有注释）：
 
 ```sigil
 #include <stdio.h>

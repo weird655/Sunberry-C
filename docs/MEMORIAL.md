@@ -21,9 +21,9 @@
 | 物件 | 位置 |
 |---|---|
 | 45 个记号的闭集 + C 运算符 | [`SYNTAX.md`](SYNTAX.md) |
-| 20 个可运行示例 | [`TUTORIAL.md`](TUTORIAL.md) + [`examples/`](examples/) |
+| 20 个可运行示例 | [`TUTORIAL.md`](TUTORIAL.md) + [`examples/`](../examples/) |
 | 指针来源、悬空、逃逸、`r@` 违约的检查 | `sigilc_core/parser.py` |
-| 212 项测试、53 层矩阵 | [`test_matrix.py`](test_matrix.py) |
+| 212 项测试、53 层矩阵 | [`test_matrix.py`](../test_matrix.py) |
 | 一个 tag、一个 Release | `v1.17.0` |
 | 一段被写下来的边界 | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 

@@ -1695,7 +1695,7 @@ int main(void) {
 
         # README 里嵌的是同一份源码：漂移就红
         repo = os.path.dirname(os.path.abspath(__file__))
-        readme = open(os.path.join(repo, "TUTORIAL.md"), encoding="utf-8").read()
+        readme = open(os.path.join(repo, "docs", "TUTORIAL.md"), encoding="utf-8").read()
         head = readme.index("完整源码（[`examples/pool.sigil`]")
         block = readme[head:].split("```sigil\n", 1)[1].split("\n```", 1)[0]
         src = open(os.path.join(EXAMPLES, "pool.sigil"), encoding="utf-8").read().rstrip("\n")
@@ -2236,7 +2236,7 @@ i4 main(v.) {
 
     # Layer 40: tutorial document consistency
     def tutorial_doc_consistency():
-        tut = os.path.join(os.path.dirname(os.path.abspath(__file__)), "TUTORIAL.md")
+        tut = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "TUTORIAL.md")
         with open(tut, encoding="utf-8") as f:
             text = f.read()
         assert "}; }" not in text, "stray extra brace in a tutorial snippet"

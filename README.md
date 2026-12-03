@@ -20,7 +20,7 @@
 | **显式状态修改**：`m,` 是语句，不藏在表达式里 | “所有代码更好读” —— 复杂逻辑仍然复杂，只保证读写顺序线性 |
 | **转译期检查**：常量越界、悬空、跨函数逃逸、`r@` 违约 | 借用检查 / 生命周期安全 —— 没有所有权系统，堆和悬垂仍要自己扛 |
 | **可退出的产物**：`#line` 映射、`--no-line` 交付、`.h` 输出 | 自己的标准库 —— 直接用 C 的 libc，不另造生态 |
-| **libc 覆盖**：stdio / stdlib / string / math / time / errno / ctype | 完整 C 标准库 / 平台 API —— 只覆盖常用 C99 面，见 [`STDLIB.md`](STDLIB.md) |
+| **libc 覆盖**：stdio / stdlib / string / math / time / errno / ctype | 完整 C 标准库 / 平台 API —— 只覆盖常用 C99 面，见 [`STDLIB.md`](docs/STDLIB.md) |
 | **多文件**：`--build` + `!name!/` 目录命名空间；外部 `!name!n!` 调函数 | 跨文件类型/全局/模块系统 —— 只覆盖函数包，且有命名预算 |
 | **完整工具链**：build / fmt / check / init / LSP / netlist | 跨文件分析 —— 只看单个翻译单元，跨文件要链接期信息 |
 | **Layer 2 `!`**：重布线/飞线层，允许使用，实验性 | 跨版本稳定承诺 —— 任意 minor 可改/删；不纳入 Core v1 冻结 |
@@ -76,13 +76,13 @@ python3 dist/sigilc.pyz --version
 |---|---|
 | 版本 | 1.30.0 |
 | Core v1 | 冻结；v1.x 只加不改，破坏性变更先弃用 |
-| libc | 常用 C99 面已覆盖，见 [`STDLIB.md`](STDLIB.md) |
+| libc | 常用 C99 面已覆盖，见 [`STDLIB.md`](docs/STDLIB.md) |
 | Layer 2 `!` | 允许使用，实验性；不纳入 Core v1 冻结 |
 | 支持范围 | 缺陷修复、文档、C99 完备性、函数级多文件；新语言记号仅作为可审计的实验扩展 |
 | 命名预算 | 16 个命名空间；每空间 64 个包（0–63）；每空间 64 个函数包导出 |
 | 不做 | GC、借用检查、包管理、运行时、安全认证、跨文件分析 |
 | 退出路径 | 生成的 C99 + `#line` 可独立编译、交付、修改 |
-| 性能目标 | 生成的 C 不拖后腿；不是“比 C 快”，先量再改，见 [`BENCHMARKS.md`](BENCHMARKS.md) |
+| 性能目标 | 生成的 C 不拖后腿；不是“比 C 快”，先量再改，见 [`BENCHMARKS.md`](docs/BENCHMARKS.md) |
 
 ## 落地范围
 
@@ -100,7 +100,7 @@ python3 dist/sigilc.pyz --version
 
 ## 边界状态（v1.28.1）
 
-完整账本见 [`BOUNDARIES.md`](BOUNDARIES.md) B0。
+完整账本见 [`BOUNDARIES.md`](docs/BOUNDARIES.md) B0。
 
 - ✅ 已解封：P1 跨文件摘要、常量 UB、checked 整数/复合赋值/位域、NULL/函数指针、已知对象指针/下标、未初始化局部
 - 🟡 只能遏制：P0 悬垂、未知对象大小、strict aliasing、堆 UAF（ASan）、data race（TSan）、外部 C 白名单
@@ -112,22 +112,22 @@ python3 dist/sigilc.pyz --version
 
 | 中文名 | 文件 | 内容 |
 |---|---|---|
-| 手册 | [`MANUAL.md`](MANUAL.md) | 安全须知、上手、本地/外部飞线、外部扩展、严谨规范、错误表 |
-| 飞线教程 | [`WIRING.md`](WIRING.md) | Layer 2 唯一教程：包/外部飞线/封锁/地雷/切片 |
-| 教程 | [`TUTORIAL.md`](TUTORIAL.md) | Part 0–7：从 Hello 到指针/文件/回调/栈堆三写法，24 个可运行示例 |
-| 设计档案 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 配电箱 v1 原始设计：未实现、不可补、无用户开关 |
-| 速查表 | [`SYNTAX.md`](SYNTAX.md) | 印记与运算符清单、类型绑定、运算符优先级、vN 硬电阻 §6、TNX 预备包 §7、**书写规格（空格纪律）** §0.8 |
-| 迁移对照 | [`MIGRATION.md`](MIGRATION.md) | C → Sigil-C 对照，23 条陷阱逐条实测 |
-| 更新日志 | [`CHANGELOG.md`](CHANGELOG.md) | 版本演进与每层测试的覆盖明细 |
-| 标准库 | [`STDLIB.md`](STDLIB.md) | libc 覆盖矩阵与缺口 |
-| 多文件 | [`MULTIFILE.md`](MULTIFILE.md) | 跨文件函数原型与边界 |
-| 兼容承诺 | [`COMPATIBILITY.md`](COMPATIBILITY.md) | Core v1 冻结；Layer 2 `!` 允许使用、不纳入冻结 |
-| 强边界 | [`BOUNDARIES.md`](BOUNDARIES.md) | 规范前必读：`x!` 位域、函数/局部同名 |
-| 安装 | [`INSTALL.md`](INSTALL.md) | pip / zipapp / PyInstaller 单文件 |
-| 性能 | [`BENCHMARKS.md`](BENCHMARKS.md) | C vs Sigil-C 的运行时 microbenchmark |
-| 移植探针 | [`PORTING.md`](PORTING.md) | 3 个外部风格探针与失败点 |
-| 贡献指南 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 环境、一键检查、加印记清单、发布流程 |
-| 架构 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 分层、依赖方向、预算、非目标 |
+| 手册 | [`MANUAL.md`](docs/MANUAL.md) | 安全须知、上手、本地/外部飞线、外部扩展、严谨规范、错误表 |
+| 飞线教程 | [`WIRING.md`](docs/WIRING.md) | Layer 2 唯一教程：包/外部飞线/封锁/地雷/切片 |
+| 教程 | [`TUTORIAL.md`](docs/TUTORIAL.md) | Part 0–7：从 Hello 到指针/文件/回调/栈堆三写法，24 个可运行示例 |
+| 设计档案 | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 配电箱 v1 原始设计：未实现、不可补、无用户开关 |
+| 速查表 | [`SYNTAX.md`](docs/SYNTAX.md) | 印记与运算符清单、类型绑定、运算符优先级、vN 硬电阻 §6、TNX 预备包 §7、**书写规格（空格纪律）** §0.8 |
+| 迁移对照 | [`MIGRATION.md`](docs/MIGRATION.md) | C → Sigil-C 对照，23 条陷阱逐条实测 |
+| 更新日志 | [`CHANGELOG.md`](docs/CHANGELOG.md) | 版本演进与每层测试的覆盖明细 |
+| 标准库 | [`STDLIB.md`](docs/STDLIB.md) | libc 覆盖矩阵与缺口 |
+| 多文件 | [`MULTIFILE.md`](docs/MULTIFILE.md) | 跨文件函数原型与边界 |
+| 兼容承诺 | [`COMPATIBILITY.md`](docs/COMPATIBILITY.md) | Core v1 冻结；Layer 2 `!` 允许使用、不纳入冻结 |
+| 强边界 | [`BOUNDARIES.md`](docs/BOUNDARIES.md) | 规范前必读：`x!` 位域、函数/局部同名 |
+| 安装 | [`INSTALL.md`](docs/INSTALL.md) | pip / zipapp / PyInstaller 单文件 |
+| 性能 | [`BENCHMARKS.md`](docs/BENCHMARKS.md) | C vs Sigil-C 的运行时 microbenchmark |
+| 移植探针 | [`PORTING.md`](docs/PORTING.md) | 3 个外部风格探针与失败点 |
+| 贡献指南 | [`CONTRIBUTING.md`](docs/CONTRIBUTING.md) | 环境、一键检查、加印记清单、发布流程 |
+| 架构 | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层、依赖方向、预算、非目标 |
 | 汇编实验 | [Sigil-ASM](https://github.com/weird655/Sigil-ASM) | 独立的 `.sigil → x86-64` 概念验证，与 Sigil-C 分仓 |
 
 > 文件名是英文，第一列是中文名——按中文找即可。
@@ -246,7 +246,7 @@ VS Code 扩展已内置零依赖 LSP 客户端：打开 `.sigil` 即实时诊断
 | 丢 `const` / 指针整数混用 | 转译期 | `o! p* u4 q m, p;`（`p` 是只读） |
 | 运行期下标越界 | 运行期 | 加 `--bounds-check` 后 `abort()` |
 
-上表之外的问题不拦——见下一节；逐条实测见 [`MIGRATION.md`](MIGRATION.md)（迁移对照）。
+上表之外的问题不拦——见下一节；逐条实测见 [`MIGRATION.md`](docs/MIGRATION.md)（迁移对照）。
 
 ---
 
@@ -351,7 +351,7 @@ int32_t main(void) {
 }
 ```
 
-书写规格只有一条主线：**空格即断句**——`p* u4` 是「指针 + 类型」，`p * q` 是乘法。完整规矩见 [`SYNTAX.md`](SYNTAX.md) §0.8。
+书写规格只有一条主线：**空格即断句**——`p* u4` 是「指针 + 类型」，`p * q` 是乘法。完整规矩见 [`SYNTAX.md`](docs/SYNTAX.md) §0.8。
 
 `o!` 是对象声明前缀；**基类型直接开头时可省**（`u4 x;`），用户定义类型与指针仍必须写：
 
@@ -373,9 +373,9 @@ o! p* u4 slot;            /* 指针必须 */
 | `r@ p* u4` | `uint32_t * restrict` | 只此一条访问路径 |
 | `f^(u4) -> u4` | `uint32_t (*)(uint32_t)` | 函数指针 |
 
-印记与运算符的完整定义在 [`SYNTAX.md`](SYNTAX.md)；逐步讲解见 [`TUTORIAL.md`](TUTORIAL.md) 第 3 章。
+印记与运算符的完整定义在 [`SYNTAX.md`](docs/SYNTAX.md)；逐步讲解见 [`TUTORIAL.md`](docs/TUTORIAL.md) 第 3 章。
 
-> **书写约定**：`p*` 紧邻才是指针，乘法要写 `p * q`；写成 `p*q` 会在类型检查报错（被当成解引用），不是静默歧义。见 [`SYNTAX.md`](SYNTAX.md) §0.7。
+> **书写约定**：`p*` 紧邻才是指针，乘法要写 `p * q`；写成 `p*q` 会在类型检查报错（被当成解引用），不是静默歧义。见 [`SYNTAX.md`](docs/SYNTAX.md) §0.7。
 
 ---
 
@@ -423,7 +423,7 @@ v. kernel(r@ p* c@ f4 in, r@ p* f4 out, u4 n) {
 
 `r@` 让两个区间互不重叠；Arena 用 `off` 当 `sp`，SoA 用 `u4` 下标代替 `p*` 指针。
 
-三个示例都进测试（第 18 层），完整解释见 [`TUTORIAL.md`](TUTORIAL.md) §5.3。
+三个示例都进测试（第 18 层），完整解释见 [`TUTORIAL.md`](docs/TUTORIAL.md) §5.3。
 
 ## 45 个印记 + C 运算符
 
@@ -484,7 +484,7 @@ python3 sigilc.py <input.sigil> [-o out.c] [选项]
 
 | 中文名 | 文件 | 讲什么 | 输出 |
 |---|---|---|---|
-| 教程配套 | [`tutorial/01..22`](examples/tutorial/) | 软件 / 嵌入 / 硬件三线 | 见 `TUTORIAL.md`（教程） |
+| 教程配套 | [`tutorial/01..22`](examples/tutorial/) | 软件 / 嵌入 / 硬件三线 | 见 `docs/TUTORIAL.md`（教程） |
 | 虚拟机 | [`vm.sigil`](examples/vm.sigil) | 函数指针表 + 字节码 | `42` |
 | 寄存器映射 | [`regmap.sigil`](examples/regmap.sigil) | `packed` + 位域 + `offsetof` 断言 | `ctrl=0x005d` |
 | 回调表 | [`callbacks.sigil`](examples/callbacks.sigil) | 全局函数指针表 | `quit after 2 ticks` |
@@ -492,7 +492,7 @@ python3 sigilc.py <input.sigil> [-o out.c] [选项]
 | 内存池 | [`pool.sigil`](examples/pool.sigil) | 三级指针、读写视图分流 | `checksum=1012` |
 | 栈过载 | [`stack_overload/`](examples/stack_overload/) | 静态 arena 帧 + canary；真栈 UB + ASan | `invaded words: 6` |
 
-内存池的布局图、指针链和权限表在 [`TUTORIAL.md`](TUTORIAL.md) §3.6。
+内存池的布局图、指针链和权限表在 [`TUTORIAL.md`](docs/TUTORIAL.md) §3.6。
 
 虚拟机那台机器的核心只有这几行（节选）：
 
@@ -551,7 +551,7 @@ int main(void) {
 
 依赖单向：`lexer → type_system → nodes → parser → codegen → api → cli`；`sigilc.py` 从 `sigilc_core` 转出全部公开名字。
 
-依赖方向、预算和非目标由 [`ARCHITECTURE.md`](ARCHITECTURE.md) 定义，第 34 层测试强制。
+依赖方向、预算和非目标由 [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) 定义，第 34 层测试强制。
 
 ## 测试矩阵
 
@@ -669,10 +669,10 @@ CI 在 `ubuntu-latest` 上用 Python 3.10 / 3.12 跑完整矩阵；另有一个 
 取决于用途。单文件、重指针、重二进制的模块风险较低；堆、空指针、未初始化这些边界它不拦（见「它不挡什么」），需要你自己守。
 
 **45 个印记 + C 运算符会不会太多？**
-是闭集，而且冻结。学的时候按需查 [`SYNTAX.md`](SYNTAX.md)（速查表），不用一次背完。
+是闭集，而且冻结。学的时候按需查 [`SYNTAX.md`](docs/SYNTAX.md)（速查表），不用一次背完。
 
 **`p*` 为什么看起来像乘法？**
-不是缺陷：`p*` 必须紧邻，乘法必须留空格；写成 `p*q` 会直接报类型错误（被当成解引用）。见 [`SYNTAX.md`](SYNTAX.md) §0.7。
+不是缺陷：`p*` 必须紧邻，乘法必须留空格；写成 `p*q` 会直接报类型错误（被当成解引用）。见 [`SYNTAX.md`](docs/SYNTAX.md) §0.7。
 
 **和 C 的关系是什么？**
 `.sigil` 是源，C 是目标。`#line` 映射让 gcc 报错指回 `.sigil`；哪天不想用了，保留生成的 `.c` 即可。
@@ -693,7 +693,7 @@ CI 在 `ubuntu-latest` 上用 Python 3.10 / 3.12 跑完整矩阵；另有一个 
 
 - **v1.x 只加不改**：既有 `.sigil` 源码与印记/运算符不再破坏性变更。
 - 必须改动时，先给一个版本的弃用期，再在下个主版本移除。
-- 印记集合冻结：新增印记必须有非它不可的场景，并同步进 `SYNTAX.md` 与 `t!` 测试。
+- 印记集合冻结：新增印记必须有非它不可的场景，并同步进 `docs/SYNTAX.md` 与 `t!` 测试。
 - 生成物永远可退出：纯 C99 + `#line`，随时可以丢掉转译器只留生成代码。
 
 ---
