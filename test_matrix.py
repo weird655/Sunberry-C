@@ -5469,6 +5469,60 @@ i4 main(v.) {
 
     assert_ok("99. parser", "constant evaluator/void-array direct branches", test_const_eval_direct)
 
+
+    # Layer 100: type inference direct error branches
+    def test_infer_expr_errors():
+        from sigilc_core import nodes as N
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.parser import Parser
+        from sigilc_core.type_system import BaseType
+        p = Parser([], "infer-errors.sigil")
+        for kind in ("BOOL", "NULL", "STRING", "CHAR", "FLOAT_NUM", "INT_NUM"):
+            assert p._infer_expr_type(N.LiteralExpr(1, 1, "1", kind))
+        assert p._infer_expr_type(N.LiteralExpr(1, 1, "1.0f", "FLOAT_NUM")).c_name == "float"
+        assert p._infer_expr_type(N.LiteralExpr(1, 1, "1.0L", "FLOAT_NUM")).c_name == "long double"
+        try:
+            p._infer_expr_type(N.AggregateInit(1, 1, []))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected aggregate init rejection")
+        try:
+            p._infer_expr_type(N.CastExpr(1, 1, BaseType(1, 1, "struct S"), N.LiteralExpr(1, 1, "1")))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected non-scalar cast rejection")
+        try:
+            p._infer_expr_type(N.UnaryExpr(1, 1, "*", N.LiteralExpr(1, 1, "1")))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected dereference rejection")
+        try:
+            p._infer_expr_type(N.UnaryExpr(1, 1, "&", N.LiteralExpr(1, 1, "1")))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected rvalue address rejection")
+        p.scopes[0]["arr"] = BaseType(1, 1, "struct S")
+        for op in ("!", "~", "+"):
+            try:
+                p._infer_expr_type(N.UnaryExpr(1, 1, op, N.IdentExpr(1, 1, "arr")))
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected unary rejection: " + op)
+        try:
+            p._infer_expr_type(N.IndexExpr(1, 1, N.IdentExpr(1, 1, "arr"),
+                                            N.LiteralExpr(1, 1, "1.0", "FLOAT_NUM")))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected non-integer index rejection")
+
+    assert_ok("100. parser", "type inference cast/unary/index error branches", test_infer_expr_errors)
+
     # === end of tests: new layers go above this line ===
 
     if failures:
@@ -5476,7 +5530,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 99-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 100-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()
