@@ -4814,6 +4814,8 @@ i4 main(v.) {
             "f8 x m, 0x1.8p1;",
             "f8 x m, 1.5e+2;",
             "u4 x m, 0x1fUL;",
+            "u4 x m, 0x1fu;",
+            "u4 x m, 0b1010u;",
             "u4 x m, 077;",
             'p* c@ c1 s m, "a\\n\\x41\\101";',
             "i4 x m, 1; /* block */ i4 y m, 2;",
@@ -4830,6 +4832,9 @@ i4 main(v.) {
             "f8 x m, 0x1p+;",
             "u4 x m, 0b;",
             "i4 x m, 0778;",
+            "i4 x m, 1uuu;",
+            "i4 x m, 1..;",
+            "c1 c m, ';",
             "c1 c m, 'unterminated;",
             "f8 x m, 0x1p+;",
             "f8 x m, 0x1.2;",
@@ -5027,6 +5032,15 @@ i4 main(v.) {
         else:
             raise AssertionError("expected unbound package rejection")
         assert p.pkgs.has_slot("9") is False
+        q = PackageTable()
+        q.aliases["x"] = "y"
+        q.aliases["y"] = "x"
+        try:
+            q.add_alias(p, "x", "z", tok)
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected alias cycle chain")
         p.pkgs.slot_types["9"] = BaseType(1, 1, "int32_t")
         assert p.pkgs.has_slot("9") is True
         assert p.pkgs.target(p, "9", tok) == "slot:9"
@@ -5138,6 +5152,10 @@ i4 main(v.) {
         assert _type_name(ArrayType(1, 1, u4, LiteralExpr(1, 1, "2", "INT_NUM"), size_val=2)) == "arraytype"
         from sigilc_core.type_system import TypeNode
         assert _type_name(TypeNode(1, 1)) == "typenode"
+        assert _type_name(BaseType(1, 1, "u4")) == "u4"
+        empty = Fake()
+        empty.pkgs = PackageTable()
+        assert "(none)" in render_netlist(empty)
         assert _field_text("r", 1, 8, 0) == "byte(r, i=0)"
 
     assert_ok("94. netlist", "synthetic local slot/field/alias/landmine/gate render", test_netlist_synthetic)
@@ -5229,6 +5247,18 @@ i4 main(v.) {
             pass
         else:
             raise AssertionError("expected eat error")
+        p.tokens = []
+        assert p._is_type_start_at(0) is False
+        p.tokens = [Token("LPAREN", "(", 1, 1, 0), Token("KW_PTR", "p*", 1, 2, 0), Token("TYPE_INT", "u4", 1, 3, 0)]
+        assert p._is_type_start_at(0) is True
+        p._validate_attribute(tok, "deprecated", [])
+        for name, args in (("deprecated", ['"a"', '"b"']), ("nonnull", []), ("nonnull", ["0"])):
+            try:
+                p._validate_attribute(tok, name, args)
+            except SemanticError:
+                pass
+            else:
+                raise AssertionError("expected attribute rejection")
 
     assert_ok("96. parser", "parser attribute/type/omit/eat direct branches", test_parser_helper_direct)
 
@@ -5271,8 +5301,67 @@ i4 main(v.) {
         assert rc == 0, (rc, err)
         rc, _out, err = run("--netlist", missing)
         assert rc == 1 and "not found" in err, (rc, err)
+        from unittest.mock import patch
+
+        from sigilc_core.cli import _read_source_file
+        with patch("builtins.open", side_effect=PermissionError("denied")):
+            assert _read_source_file(missing)[1].startswith("permission denied")
+        with patch("builtins.open", side_effect=OSError("boom")):
+            assert _read_source_file(missing)[1].startswith("cannot read input")
+        bad_syntax = os.path.join(work, "bad_syntax.sigil")
+        with open(bad_syntax, "w", encoding="utf-8") as f:
+            f.write("i4 main(v.) {\n")
+        rc, _out, err = run("--netlist", bad_syntax)
+        assert rc == 1
+        rc, _out, err = run("--build", work, "--asan", "--tsan")
+        assert rc == 2
 
     assert_ok("97. cli", "CLI missing/dir/binary/preprocessor guards", test_cli_input_guards)
+
+
+    # Layer 98: parser provenance/call target helpers
+    def test_parser_provenance_helpers():
+        from sigilc_core import nodes as N
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.parser import Parser
+        from sigilc_core.type_system import BaseType
+        p = Parser([], "parser-prov.sigil")
+        p.param_names = {"a", "b"}
+        p.scopes[0]["g"] = BaseType(1, 1, "int32_t")
+        assert p._param_source(N.IdentExpr(1, 1, "a")) == "a"
+        assert p._param_source(N.UnaryExpr(1, 1, "&", N.IdentExpr(1, 1, "a"))) == "a"
+        assert p._param_source(N.UnaryExpr(1, 1, "&", N.IndexExpr(1, 1, N.IdentExpr(1, 1, "b"), N.LiteralExpr(1, 1, "0")))) == "b"
+        assert p._param_source(N.LiteralExpr(1, 1, "1")) is None
+        assert p._target_is_global(N.IdentExpr(1, 1, "g"))
+        assert not p._target_is_global(N.IdentExpr(1, 1, "nope"))
+        assert p._target_roots_global(N.MemberExpr(1, 1, N.IdentExpr(1, 1, "g"), "x", False))
+        assert p._target_roots_global(N.IndexExpr(1, 1, N.IdentExpr(1, 1, "g"), N.LiteralExpr(1, 1, "0")))
+        assert p._target_roots_global(N.UnaryExpr(1, 1, "*", N.IdentExpr(1, 1, "g")))
+        assert p._target_roots_global(N.CastExpr(1, 1, BaseType(1, 1, "int32_t"), N.IdentExpr(1, 1, "g")))
+        p.restricted["g"] = 0
+        try:
+            p._check_restricted_base(N.IdentExpr(1, 1, "g"))
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected restricted access rejection")
+        p.pending_pkg_calls = [("unknown_ext", ["1"], 1, 1)]
+        try:
+            p._check_calls()
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected unknown external package rejection")
+        p.pending_pkg_calls = []
+        p.pending_pkg_ret_calls = [("unknown_ret", ["1"], 1, 1)]
+        try:
+            p._check_calls()
+        except SemanticError:
+            pass
+        else:
+            raise AssertionError("expected unknown package return rejection")
+
+    assert_ok("98. parser", "provenance/restricted/call helper branches", test_parser_provenance_helpers)
 
     # === end of tests: new layers go above this line ===
 
@@ -5281,7 +5370,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 97-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 98-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()
