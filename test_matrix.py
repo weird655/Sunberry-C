@@ -4834,6 +4834,9 @@ i4 main(v.) {
             "i4 x m, 0778;",
             "i4 x m, 1uuu;",
             "i4 x m, 1.2.3;",
+            "i4 x m, 1.e;",
+            "i4 x m, 1..;",
+            "c1 c m, 'a;",
             "c1 c m, 'a;",
             "i4 x m, 1..;",
             "c1 c m, ';",
@@ -4916,6 +4919,11 @@ i4 main(v.) {
             pp3.left.sem_type = p
             pp3.right.sem_type = p
             assert N.emit_expr(pp3)
+            pp4 = N.BinaryExpr(1, 1, "-", N.IdentExpr(1, 1, "p"), N.IdentExpr(1, 1, "q"))
+            pp4.sem_type = p
+            pp4.left.sem_type = p
+            pp4.right.sem_type = p
+            assert N.emit_expr(pp4)
             pp2 = N.BinaryExpr(1, 1, "+", N.IdentExpr(1, 1, "p"), N.IdentExpr(1, 1, "q"))
             pp2.sem_type = p
             pp2.left.sem_type = p
@@ -5082,6 +5090,8 @@ i4 main(v.) {
             "i4 f(v.) { o! i4 a m, 1; !1! m, a; !2! m, !/1/!; r; 0; }",
             "i4 f(v.) { o! i4 a m, 1; !1! m, a; r; 0; } i4 main(v.) { r; !/1/!(); }",
             "!1! P; !>1<! f1 f2; i4 f1(v.) { r; 0; } i4 f2(v.) { r; 1; }",
+            "i4 f(v.) { o! i4 a m, 1; !1! m, a; !2! m, !/1/!; r; 0; }",
+            "!1! m, !/2/!;",
         ]
         for src in cases:
             try:
@@ -5194,6 +5204,8 @@ i4 main(v.) {
         with patch("sigilc_core.api.Lexer", FakeLexer):
             assert _rename_function_calls("add(1);", {"add": "x"}) == "x(1);"
             assert _rename_function_calls("x(1);", {"add": "x"}) == "x(1);"
+        from sigilc_core.api import _normalize_code
+        assert _normalize_code("a ,")
         assert format_source("a ,b\n")
         assert format_source("a, ,b\n")
         assert format_source("x /* open\n")
@@ -5716,6 +5728,90 @@ i4 main(v.) {
 
     assert_ok("102. parser", "param/provenance/local-region helper branches", test_param_local_region_helpers)
 
+
+    # Layer 103: flow/static/ternary helper branches
+    def test_flow_ternary_helpers():
+        from sigilc_core import nodes as N
+        from sigilc_core.nodes import SemanticError
+        from sigilc_core.parser import Parser
+        from sigilc_core.type_system import ArrayType, BaseType, PointerType
+        p = Parser([], "flow-helpers.sigil")
+        for stmt in (N.TrapStmt(1, 1), N.ReturnStmt(1, 1, None), N.JumpStmt(1, 1, "break"),
+                     N.BlockStmt(1, 1, [])):
+            assert p._statement_flow(stmt)
+        assert p._statement_flow(N.IfStmt(1, 1, N.LiteralExpr(1, 1, "1"), N.BlockStmt(1, 1, []), None))
+        assert p._statement_flow(N.IfStmt(1, 1, N.LiteralExpr(1, 1, "1"), N.BlockStmt(1, 1, []),
+                                            N.BlockStmt(1, 1, [])))
+        assert p._statement_flow(N.WhileStmt(1, 1, N.LiteralExpr(1, 1, "1"), N.BlockStmt(1, 1, []))) is not None
+        assert p._statement_flow(N.ForStmt(1, 1, None, None, None, N.BlockStmt(1, 1, []))) is not None
+        assert p._statement_flow(N.SwitchStmt(1, 1, N.LiteralExpr(1, 1, "1"), [N.CaseClause(1, None, [])]))
+        assert p._statement_flow(N.SwitchStmt(1, 1, N.LiteralExpr(1, 1, "1"),
+                                              [N.CaseClause(1, N.LiteralExpr(1, 1, "1"), [])]))
+        assert p._statement_flow(N.WhileStmt(1, 1, N.LiteralExpr(1, 1, "1"),
+                                             N.BlockStmt(1, 1, [N.ReturnStmt(1, 1, None)]))) == {"return"}
+        assert p._is_static_arithmetic_const_expr(
+            N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "2"), N.LiteralExpr(1, 1, "3")))
+        p.scopes[0]["g"] = BaseType(1, 1, "i4")
+        assert p._is_static_const_init(N.UnaryExpr(1, 1, "&", N.IdentExpr(1, 1, "g")))
+        assert p._is_complete_object_type(ArrayType(1, 1, BaseType(1, 1, "int32_t"),
+                                                      N.LiteralExpr(1, 1, "2")))
+        assert p._is_static_const_init(N.AggregateInit(1, 1, [N.LiteralExpr(1, 1, "1")]))
+        assert p._is_static_const_init(N.DesignatedInit(1, 1, "x", N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_const_init(N.DesignatedIndex(1, 1, N.LiteralExpr(1, 1, "0"), 0, N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_const_init(N.CompoundLiteral(1, 1, BaseType(1, 1, "i4"), N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_const_init(N.CastExpr(1, 1, BaseType(1, 1, "i4"), N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_const_init(N.UnaryExpr(1, 1, "-", N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_const_init(N.UnaryExpr(1, 1, "+", N.LiteralExpr(1, 1, "1")))
+        assert p._is_static_arithmetic_const_expr(N.UnaryExpr(1, 1, "-", N.LiteralExpr(1, 1, "1")))
+        p._statement_flow(N.WhileStmt(1, 1, N.BinaryExpr(1, 1, "/", N.LiteralExpr(1, 1, "1"),
+                                                          N.LiteralExpr(1, 1, "0")), N.BlockStmt(1, 1, [])))
+        pv = PointerType(1, 1, BaseType(1, 1, "i4", is_volatile=True))
+        pi0 = PointerType(1, 1, BaseType(1, 1, "i4"))
+        tt = N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "2"))
+        assert p._resolve_ternary_type(tt, pv, pi0)
+        p._is_static_arithmetic_const_expr(
+            N.TernaryExpr(1, 1, N.IdentExpr(1, 1, "nope"), N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "2")))
+        p._is_static_const_init(N.UnaryExpr(1, 1, "+", N.IdentExpr(1, 1, "nope")))
+        pc = PointerType(1, 1, BaseType(1, 1, "i4", is_const=True))
+        p._resolve_ternary_type(tt, pc, pi0)
+        tbad = N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"),
+                             N.BinaryExpr(1, 1, "/", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "0")),
+                             N.BinaryExpr(1, 1, "/", N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "0")))
+        try:
+            p._resolve_ternary_type(tbad, pi0, BaseType(1, 1, "uint32_t"))
+        except SemanticError:
+            pass
+        tz = N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "0"), N.LiteralExpr(1, 1, "0"))
+        assert p._resolve_ternary_type(tz, BaseType(1, 1, "uint32_t"), pi0)
+        assert p._resolve_ternary_type(tz, pi0, BaseType(1, 1, "uint32_t"))
+        p.scopes[0]["g"] = BaseType(1, 1, "i4")
+        assert p._is_static_const_init(N.UnaryExpr(1, 1, "&", N.IdentExpr(1, 1, "g")))
+        long = BaseType(1, 1, "long double")
+        dbl = BaseType(1, 1, "double")
+        flt = BaseType(1, 1, "float")
+        u64 = BaseType(1, 1, "uint64_t")
+        i64 = BaseType(1, 1, "int64_t")
+        u32 = BaseType(1, 1, "uint32_t")
+        t = N.TernaryExpr(1, 1, N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "1"), N.LiteralExpr(1, 1, "2"))
+        for lt, rt in ((long, dbl), (dbl, flt), (flt, u32), (u64, i64), (i64, u32), (u32, BaseType(1, 1, "int32_t"))):
+            assert p._resolve_ternary_type(t, lt, rt)
+        pi = PointerType(1, 1, BaseType(1, 1, "i4"))
+        pc = PointerType(1, 1, BaseType(1, 1, "i4", is_const=True))
+        assert p._resolve_ternary_type(t, pi, pc)
+        assert p._resolve_ternary_type(t, pi, PointerType(1, 1, BaseType(1, 1, "void")))
+        try:
+            p._resolve_ternary_type(t, pi, BaseType(1, 1, "i4"))
+        except SemanticError:
+            pass
+        assert p._resolve_ternary_type(t, pi, pi)
+        p.scopes[0]["n"] = BaseType(1, 1, "i4")
+        try:
+            p._resolve_ternary_type(t, pi, BaseType(1, 1, "struct S"))
+        except SemanticError:
+            pass
+
+    assert_ok("103. parser", "flow/static/ternary helper branches", test_flow_ternary_helpers)
+
     # === end of tests: new layers go above this line ===
 
     if failures:
@@ -5723,7 +5819,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 102-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 103-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()
