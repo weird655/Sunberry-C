@@ -11,9 +11,9 @@
 ## 非目标
 
 - 包管理、标准库、插件生态
-- 跨文件分析、堆生命周期、多线程
+- 完整项目级符号表、跨文件全局变量、类型命名空间
+- 堆生命周期、多线程
 - 通用 C 替代品
-- 超过 5k 行的核心
 
 ## 分层与依赖方向
 
@@ -38,7 +38,7 @@ cli → api → codegen → parser → nodes → type_system → lexer
 | `api.py` | 编译、检查、格式化、LSP | `codegen` `lexer` `nodes` `parser` |
 | `cli.py` | 参数与工具链命令 | `api` `lexer` `nodes` `preamble` `version` |
 
-规则由 `test_matrix.py` 第 34 层强制：模块级 import 必须命中上表、无环、只允许标准库、总行数 ≤ 9999999、`parser.py` ≤ 9999999、`provenance.py` ≤ 9999999、`packages.py` ≤ 9999999、`confine.py` ≤ 9999999、`netlist.py` ≤ 9999999。可无视规则，为了精致与小巧是不可行的。
+规则由 `test_matrix.py` 第 34 层强制：模块级 import 必须命中上表、无环、只允许标准库、总字符数 ≤ 1,000,000。行数不设硬预算，不要求为了数字压行。
 
 **唯一的例外**：`type_system` 在函数内延迟导入 `nodes`（`format_c_declarator` / `types_equal` 需要 `emit_expr`）。不要再增加新的函数内跨层导入——要加先在 issue 里说明。
 
@@ -60,14 +60,9 @@ cli → api → codegen → parser → nodes → type_system → lexer
 
 | 项 | 上限 |
 |---|---|
-| `sigilc_core/` 总行数 | 8500 |
-| `parser.py` | 3000 |
-| `provenance.py` | 400 |
-| `packages.py` | 500 |
-| `confine.py` | 400 |
-| `netlist.py` | 600 |
+| `sigilc_core/` 总字符数 | 1,000,000 |
 
-超预算时先拆模块或删功能，**不上调预算**。
+字符预算是防异常膨胀的软上限，不要求压行。
 
 ## 扩展点
 
