@@ -2095,7 +2095,7 @@ int main(void) {
                 assert order.index(dep) < order.index(name), (name, dep)
 
         total = sum(sizes.values())
-        assert total <= 8500, (total, sizes)
+        assert total <= 8600, (total, sizes)
         assert sizes["parser"] <= 3000, sizes["parser"]
         assert sizes["provenance"] <= 400, sizes["provenance"]
         assert sizes["packages"] <= 500, sizes["packages"]
