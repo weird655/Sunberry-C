@@ -5812,6 +5812,91 @@ i4 main(v.) {
 
     assert_ok("103. parser", "flow/static/ternary helper branches", test_flow_ternary_helpers)
 
+
+    # Layer 104: cross-file type sharing
+    def test_cross_file_types():
+        import io as _io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        from sigilc_core.cli import main as cli_main
+
+        def build(files, extra=()):
+            work = tempfile.mkdtemp(prefix="sigil-types-")
+            for name, text in files.items():
+                path = os.path.join(work, name)
+                os.makedirs(os.path.dirname(path) or work, exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            out, err = _io.StringIO(), _io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = cli_main(["--build", work, "-o", os.path.join(work, "app"), *extra])
+            return rc, out.getvalue(), err.getvalue(), work
+
+        files = {
+            "types.sigil": "s{ Vec2 { i4 x; i4 y; };\ne{ Kind { K_A m, 0, K_B m, 1 };\n",
+            "math.sigil": "i4 sum(Vec2 v) { r; v.x + v.y; }\n",
+            "main.sigil": "i4 main(v.) {\n    o! Vec2 p;\n    p.x m, 1;\n    p.y m, 2;\n    r; sum(p) - 3;\n}\n",
+        }
+        rc, out, err, work = build(files)
+        assert rc == 0, (out, err)
+        assert os.path.exists(os.path.join(work, "app.exe")) or os.path.exists(os.path.join(work, "app"))
+        run = subprocess.run([os.path.join(work, "app")], capture_output=True, text=True)
+        assert run.returncode == 0
+
+        rc, out, err, work = build({
+            "a.sigil": "s{ Outer { Inner inner; };\n",
+            "b.sigil": "s{ Inner { i4 x; };\n",
+            "main.sigil": "i4 main(v.) { o! Outer o; o.inner.x m, 1; r; o.inner.x - 1; }\n",
+        })
+        assert rc == 0, (out, err)
+
+        rc, out, err, work = build({
+            "a.sigil": "s{ Vec2 { i4 x; i4 y; };\n",
+            "b.sigil": "s{ Vec2 { f4 x; f4 y; };\n",
+            "main.sigil": "i4 main(v.) { r; 0; }\n",
+        })
+        assert rc == 1 and "cross-file type conflict" in err, (rc, out, err)
+
+    assert_ok("104. project types", "cross-file struct/enum sharing, dependency order, conflict", test_cross_file_types)
+
+
+    # Layer 105: project type scanner helper branches
+    def test_project_type_helpers():
+        from sigilc_core.api import (
+            _merge_project_types,
+            _project_type_decls,
+            _project_type_prefix,
+            _strip_type_decls,
+        )
+        assert _project_type_decls("/* unclosed", "bad.sigil") == []
+        local = "i4 main(v.) { s{ Local { i4 x; }; r; 0; }\n"
+        assert _project_type_decls(local, "local.sigil") == []
+        assert _project_type_decls("s{ F;\n", "fwd.sigil")[0]["forward"] is True
+        assert _project_type_decls("s{ Bad { i4 x; }\n", "badtype.sigil") == []
+        assert _project_type_prefix([]) == ""
+        assert _strip_type_decls("i4 x;\n", []) == "i4 x;\n"
+        defs, decls, err = _merge_project_types({"a.sigil": "s{ A { i4 x; };\n",
+                                                  "b.sigil": "s{ B { A a; };\n"})
+        assert err is None and [d["name"] for d in defs] == ["A", "B"]
+        assert "s{ A;" in _project_type_prefix(defs)
+        _, _, err = _merge_project_types({"a.sigil": "s{ X { i4 x; };\n",
+                                           "b.sigil": "e{ X { A m, 0 };\n"})
+        assert err and "is a enum here but a struct" in err
+        _, _, err = _merge_project_types({"a.sigil": "s{ X { i4 x; };\n",
+                                           "b.sigil": "s{ X { i4 y; };\n"})
+        assert err and "cross-file type conflict" in err
+        _, _, err = _merge_project_types({"a.sigil": "s{ X;\n",
+                                           "b.sigil": "s{ X { i4 x; };\n"})
+        assert err is None
+        _, _, err = _merge_project_types({"a.sigil": "s{ A { B b; };\n",
+                                           "b.sigil": "s{ B { A a; };\n"})
+        assert err is None
+        _, _, err = _merge_project_types({"a.sigil": "u{ U { i4 i; };\n"})
+        assert err is None
+        assert "u{ U;" in _project_type_prefix([{"name": "U", "kind": "union", "text": "u{ U { i4 i; };\n"}])
+
+    assert_ok("105. project types", "type scanner forward/local/malformed/conflict/cycle branches", test_project_type_helpers)
+
     # === end of tests: new layers go above this line ===
 
     if failures:
@@ -5819,7 +5904,7 @@ i4 main(v.) {
         for layer, desc, why in failures:
             print(f"  - [{layer}] {desc}\n      {why}")
         raise SystemExit(1)
-    print(f"=== ALL {passed}/{total} TESTS IN 103-LAYER MATRIX PASSED! ===")
+    print(f"=== ALL {passed}/{total} TESTS IN 105-LAYER MATRIX PASSED! ===")
 
 if __name__ == "__main__":
     run_test_matrix()

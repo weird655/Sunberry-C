@@ -741,6 +741,126 @@ _PROJECT_PROTO_RE = re.compile(
 )
 
 
+def _byte_to_char_map(src: str) -> List[int]:
+    out = [0] * (len(src.encode("utf-8")) + 1)
+    b = 0
+    for i, ch in enumerate(src):
+        n = len(ch.encode("utf-8"))
+        out[b:b + n] = [i] * n
+        b += n
+    out[b] = len(src)
+    return out
+
+
+def _project_type_decls(src: str, rel: str) -> List[Dict[str, Any]]:
+    """Top-level s{ / u{ / e{ declarations with source spans."""
+    try:
+        tokens = Lexer(src, rel).tokenize()
+    except LexerError:
+        return []
+    cmap, decls, depth, i = _byte_to_char_map(src), [], 0, 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t.kind == "LBRACE":
+            depth += 1
+            i += 1
+            continue
+        if t.kind == "RBRACE":
+            depth = max(0, depth - 1)
+            i += 1
+            continue
+        if depth or t.kind not in ("KW_STRUCT", "KW_UNION", "KW_ENUM"):
+            i += 1
+            continue
+        if i + 1 >= len(tokens) or tokens[i + 1].kind != "IDENT":
+            i += 1
+            continue
+        name, j = tokens[i + 1], i + 2
+        if j >= len(tokens):
+            break
+        kind = {"KW_STRUCT": "struct", "KW_UNION": "union", "KW_ENUM": "enum"}[t.kind]
+        start, end, deps, forward = cmap[t.byte_offset], None, set(), False
+        if tokens[j].kind == "SEMI":
+            end = cmap[tokens[j].byte_offset] + len(tokens[j].value)
+            forward, i = True, j + 1
+        elif tokens[j].kind == "LBRACE":
+            bd, k = 0, j
+            while k < len(tokens):
+                if tokens[k].kind == "LBRACE":
+                    bd += 1
+                elif tokens[k].kind == "RBRACE":
+                    bd -= 1
+                    if bd == 0:
+                        if k + 1 < len(tokens) and tokens[k + 1].kind == "SEMI":
+                            end = cmap[tokens[k + 1].byte_offset] + len(tokens[k + 1].value)
+                            i = k + 2
+                        break
+                elif bd > 0 and tokens[k].kind == "IDENT":
+                    deps.add(tokens[k].value)
+                k += 1
+        if end is None:
+            i += 1
+            continue
+        decls.append({"name": name.value, "kind": kind, "rel": rel, "line": t.line,
+                      "col": t.col, "start": start, "end": end, "forward": forward,
+                      "text": src[start:end], "deps": deps})
+    return decls
+
+
+def _merge_project_types(sources_text: Dict[str, str]):
+    """Build one canonical type table, rejecting conflicting definitions."""
+    decls_by_rel = {rel: _project_type_decls(text, rel) for rel, text in sources_text.items()}
+    chosen: Dict[str, Dict[str, Any]] = {}
+    for rel in sorted(decls_by_rel):
+        for d in decls_by_rel[rel]:
+            name, prev = d["name"], chosen.get(d["name"])
+            if prev is None:
+                chosen[name] = d
+            elif prev["kind"] != d["kind"]:
+                return None, None, (f"{d['rel']}:{d['line']}:{d['col']}: type '{name}' is a "
+                                    f"{d['kind']} here but a {prev['kind']} in "
+                                    f"{prev['rel']}:{prev['line']}")
+            elif prev["forward"] and not d["forward"]:
+                chosen[name] = d
+            elif not prev["forward"] and not d["forward"]:
+                if prev["deps"] != d["deps"] or prev["text"].split() != d["text"].split():
+                    return None, None, (f"cross-file type conflict: '{name}' defined differently in "
+                                        f"{prev['rel']}:{prev['line']} and {d['rel']}:{d['line']}")
+    names = set(chosen)
+    for d in chosen.values():
+        if not d["forward"]:
+            d["deps"] = {x for x in d["deps"] if x in names and x != d["name"]}
+    ordered: List[str] = []
+    pending = set(names)
+    while pending:
+        ready = sorted(n for n in pending if chosen[n]["forward"] or chosen[n]["deps"] <= set(ordered))
+        if not ready:
+            ordered.extend(sorted(pending))
+            break
+        ordered.extend(ready)
+        pending -= set(ready)
+    return [chosen[n] for n in ordered], decls_by_rel, None
+
+
+def _project_type_prefix(defs: List[Dict[str, Any]]) -> str:
+    if not defs:
+        return ""
+    lines = ["/* project types */"]
+    lines += [f"{'s' if d['kind'] == 'struct' else 'u'}{{ {d['name']};"
+              for d in defs if d["kind"] in ("struct", "union")]
+    lines += [d["text"] for d in defs]
+    return "\n".join(lines) + "\n"
+
+
+def _strip_type_decls(src: str, decls: List[Dict[str, Any]]) -> str:
+    chars = list(src)
+    for d in decls:
+        for idx in range(d["start"], d["end"]):
+            if chars[idx] not in "\r\n":
+                chars[idx] = " "
+    return "".join(chars)
+
+
 def _project_prototypes(src: str, ns: str = "", mangle: bool = True) -> List[str]:
     """Extract top-level function signatures from one .sigil source.
 
@@ -836,7 +956,8 @@ def _project_plant_for(path: str, plants: Dict[str, Dict[str, object]]) -> Optio
 
 
 def _project_effects(sources_text: Dict[str, str],
-                     raw_prototypes: Dict[str, List[str]]) -> Dict[str, Dict[str, Any]]:
+                     raw_prototypes: Dict[str, List[str]],
+                     type_prefix: str = "") -> Dict[str, Dict[str, Any]]:
     """Collect P1 return/retains effects across project files."""
     effects: Dict[str, Dict[str, Any]] = {}
     for rel, text in sources_text.items():
@@ -844,7 +965,7 @@ def _project_effects(sources_text: Dict[str, str],
         # P1 effects only matter when the file exposes a pointer/function-pointer API.
         if not any(re.search(r"p\d*\*|f\^", proto) for proto in prototypes):
             continue
-        prepared = "\n".join(prototypes) + "\n" + text
+        prepared = type_prefix + "\n".join(prototypes) + "\n" + text
         prepared = re.sub(r"!([A-Za-z_]\w*)\[(\d+)\]!\s*\([^()]*\)", "0", prepared)
         prepared = re.sub(r"!([A-Za-z_]\w*)\[(\d+)\]!", "0", prepared)
         try:
@@ -1002,7 +1123,16 @@ def _build_project(args, defines: Dict[str, str]) -> int:
         sources_text[rel] = text
         raw_prototypes[rel] = _project_prototypes(text, mangle=False)
         prototypes[rel] = _project_prototypes(text, _project_namespace(rel))
-    effects = _project_effects(sources_text, raw_prototypes)
+    type_defs, type_decls_by_rel, type_err = _merge_project_types(sources_text)
+    if type_err:
+        print(f"error: {type_err}", file=sys.stderr)
+        return 1
+    type_prefix = _project_type_prefix(type_defs or [])
+    stripped_sources = {
+        rel: _strip_type_decls(text, type_decls_by_rel.get(rel, []))
+        for rel, text in sources_text.items()
+    }
+    effects = _project_effects(stripped_sources, raw_prototypes, type_prefix)
     project_functions = set()
     for _protos in prototypes.values():
         for _proto in _protos:
@@ -1119,11 +1249,14 @@ def _build_project(args, defines: Dict[str, str]) -> int:
         for other, protos in prototypes.items():
             if other != rel:
                 others.extend(protos)
-        prefix = ""
+        parts: List[str] = []
+        if type_prefix:
+            parts.append(type_prefix)
         if others:
-            prefix = "/* project prototypes */\n" + "\n".join(sorted(set(others))) + "\n"
+            parts.append("/* project prototypes */\n" + "\n".join(sorted(set(others))) + "\n")
+        prefix = "".join(parts)
         prefix_lines = prefix.count("\n")
-        src = sources_text[rel]
+        src = stripped_sources[rel]
         try:
             ns = _project_namespace(rel)
             src = _rename_function_calls(src, renames_by_ns.get(ns, {}))
@@ -1150,7 +1283,7 @@ def _build_project(args, defines: Dict[str, str]) -> int:
         if args.emit_header:
             h_path = os.path.splitext(c_path)[0] + ".h"
             try:
-                h_src = compile_header(src, rel, os.path.basename(h_path), prelude=args.prelude,
+                h_src = compile_header(type_prefix + stripped_sources[rel], rel, os.path.basename(h_path), prelude=args.prelude,
                                        bounds_check=args.bounds_check, defines=defines)
             except (LexerError, ParseError, SemanticError) as e:
                 _print_error(e, rel, src)

@@ -1,10 +1,17 @@
 # Sigil-C (印记-C) 版本演进日志 (CHANGELOG)
 
-本文件记录 Sigil-C 从最初的概念缩写表（v0.1）演进至 v1.30 的版本变更、缺陷修复与 279 项自动化测试矩阵覆盖明细。
+本文件记录 Sigil-C 从最初的概念缩写表（v0.1）演进至 v1.30 的版本变更、缺陷修复与 281 项自动化测试矩阵覆盖明细。
 
 > **维护模式**：不再新增语言记号；修复缺陷、补文档、少量 C99 完备性补充（libc 原型、检查增强）仍会接受。
 
 ## [1.30.0] - 2026-11-20
+
+### Cross-file type sharing
+- `--build` now collects top-level `s{` / `u{` / `e{` declarations into a project type table.
+- Same-name/same-signature definitions merge; conflicting definitions fail with `cross-file type conflict`.
+- Type dependencies are topologically ordered; local type declarations are stripped and canonical definitions are injected before cross-file prototypes.
+- Shared `Vec2` / enum examples now work across `types.sigil`, `math.sigil`, and `main.sigil`.
+- Limitations: type names are project-global; `a@`/`a!` attributes on shared types are not migrated; cross-file globals/macros/aliases remain unsupported.
 
 ### vN hard resistors
 - New `v0`–`vFFF` names: `v` + 1–3 hex digits (max 3, uppercase canonical).
@@ -16,7 +23,7 @@
 - Local slots are `const` locals; one `vN` per scope.
 - Errors: V001 capacity mismatch, V002 value overflow, V003 redundant capacity,
   V004 duplicate, V006 address-of.
-- 5 new tests in Layer 77, 3 TNX tests in Layer 78, 8 boundary tests in Layer 79, 5 CLI/API tests in Layer 80, plus Layers 81-103 (types/netlist, parser, confinement, attrs, codegen, corpus, lexer, emitter, package helpers, attribute args, package table/corpus, codegen stmt, netlist synthetic, API fallback, parser helpers, CLI I/O/preprocessor guards, parser provenance helpers, constant evaluator, type inference/error/helper branches, flow/static/ternary helpers); matrix 279/279.
+- 5 new tests in Layer 77, 3 TNX tests in Layer 78, 8 boundary tests in Layer 79, 5 CLI/API tests in Layer 80, plus Layers 81-105 (types/netlist, parser, confinement, attrs, codegen, corpus, lexer, emitter, package helpers, attribute args, package table/corpus, codegen stmt, netlist synthetic, API fallback, parser helpers, CLI I/O/preprocessor guards, parser provenance helpers, constant evaluator, type inference/error/helper branches, flow/static/ternary helpers, cross-file type sharing, type scanner helpers); matrix 281/281.
 - `--build` diagnostics preserve original source line numbers after prototype injection; negative generated `#line` is suppressed.
 - Tutorial §1.9/§1.10 and SYNTAX §6/§7 quick cards; examples `23_vresistor.sigil`, `24_tnx.sigil`.
 - TNX prepared-packet descriptors: T0A–T9F, width/payload/next/locked; linked runtime nodes (`link/queued`), executable `payload.fn`, 10×16 priority queue with two-buffer producer/consumer and GCC/Clang TAS spinlock. Non-GCC/Clang gets a single-thread fallback; TNX is not lock-free.
