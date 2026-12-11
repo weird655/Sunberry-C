@@ -735,8 +735,8 @@ def _collect_sources(root: str) -> List[str]:
 
 
 _PROJECT_PROTO_RE = re.compile(
-    r"^\s*((?:(?:p\*|p@|c@|v@)\s*)*[A-Za-z_][\w.]*)"
-    r"\s+([A-Za-z_]\w*)\s*\(([^()]*)\)\s*\{",
+    r"^\s*((?:(?:p\*|p@|c@|v@|r@)\s*)*[A-Za-z_][\w.]*)"
+    r"\s+([A-Za-z_]\w*)\s*\(((?:[^()]|\([^()]*\))*)\)\s*\{",
     re.M,
 )
 
@@ -778,8 +778,10 @@ def _project_type_decls(src: str, rel: str) -> List[Dict[str, Any]]:
         name, j = tokens[i + 1], i + 2
         if j >= len(tokens):
             break
+        if tokens[j].kind == "KW_ALIGN" and j + 1 < len(tokens):
+            j += 1
         kind = {"KW_STRUCT": "struct", "KW_UNION": "union", "KW_ENUM": "enum"}[t.kind]
-        start, end, deps, forward = cmap[t.byte_offset], None, set(), False
+        start, end, deps, forward, decl_tok_start = cmap[t.byte_offset], None, set(), False, i
         if tokens[j].kind == "SEMI":
             end = cmap[tokens[j].byte_offset] + len(tokens[j].value)
             forward, i = True, j + 1
@@ -803,7 +805,8 @@ def _project_type_decls(src: str, rel: str) -> List[Dict[str, Any]]:
             continue
         decls.append({"name": name.value, "kind": kind, "rel": rel, "line": t.line,
                       "col": t.col, "start": start, "end": end, "forward": forward,
-                      "text": src[start:end], "deps": deps})
+                      "text": src[start:end], "deps": deps,
+                      "sig": tuple((tk.kind, tk.value) for tk in tokens[decl_tok_start:i])})
     return decls
 
 
@@ -823,7 +826,7 @@ def _merge_project_types(sources_text: Dict[str, str]):
             elif prev["forward"] and not d["forward"]:
                 chosen[name] = d
             elif not prev["forward"] and not d["forward"]:
-                if prev["deps"] != d["deps"] or prev["text"].split() != d["text"].split():
+                if prev["sig"] != d["sig"]:
                     return None, None, (f"cross-file type conflict: '{name}' defined differently in "
                                         f"{prev['rel']}:{prev['line']} and {d['rel']}:{d['line']}")
     names = set(chosen)

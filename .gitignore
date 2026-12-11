@@ -44,3 +44,6 @@ editors/vscode/*.vsix
 
 # adversarial test artifacts (local evidence, not source)
 artifacts/
+
+# 跨文件暴力测试的现场
+artifacts/brutal_xfile/
