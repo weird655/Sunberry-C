@@ -11,7 +11,8 @@
 - Same-name/same-signature definitions merge; conflicting definitions fail with `cross-file type conflict`.
 - Type dependencies are topologically ordered; local type declarations are stripped and canonical definitions are injected before cross-file prototypes.
 - Shared `Vec2` / enum examples now work across `types.sigil`, `math.sigil`, and `main.sigil`.
-- Limitations: type names are project-global; `a@`/`a!` attributes on shared types are not migrated; cross-file globals/macros/aliases remain unsupported.
+- Type-level `a@(...)` attributes and `a!N` alignment are preserved with the declaration; field attributes travel inside the type body.
+- Limitations: type names are project-global; cross-file globals/macros/aliases remain unsupported.
 
 ### vN hard resistors
 - New `v0`–`vFFF` names: `v` + 1–3 hex digits (max 3, uppercase canonical).
