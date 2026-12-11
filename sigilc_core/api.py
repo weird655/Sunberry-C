@@ -782,6 +782,13 @@ def _project_type_decls(src: str, rel: str) -> List[Dict[str, Any]]:
             j += 1
         kind = {"KW_STRUCT": "struct", "KW_UNION": "union", "KW_ENUM": "enum"}[t.kind]
         start, end, deps, forward, decl_tok_start = cmap[t.byte_offset], None, set(), False, i
+        line_start = src.rfind("\n", 0, start) + 1
+        prefix = src[line_start:start]
+        if re.match(r"^\s*a@", prefix):
+            start = line_start + (len(prefix) - len(prefix.lstrip()))
+            decl_tok_start = i
+            while decl_tok_start > 0 and cmap[tokens[decl_tok_start - 1].byte_offset] >= start:
+                decl_tok_start -= 1
         if tokens[j].kind == "SEMI":
             end = cmap[tokens[j].byte_offset] + len(tokens[j].value)
             forward, i = True, j + 1

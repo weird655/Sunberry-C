@@ -138,6 +138,10 @@ CASES = [
         "a.sigil": "s{ Fwd;\n",
         "b.sigil": "s{ Fwd { i4 v; };\n" + MAIN0,
     }, "ok"),
+    ("23 类型属性 a@(packed) 跨文件", {
+        "a.sigil": "a@(packed) s{ P { u1 a; i4 b; };\n",
+        "b.sigil": "t! (z? P == 5, \"packed layout\");\n" + MAIN0,
+    }, "ok"),
 ]
 
 

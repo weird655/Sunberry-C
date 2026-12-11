@@ -5846,6 +5846,14 @@ i4 main(v.) {
         assert rc == 0, (out, err)
 
         rc, out, err, work = build({
+            "packed.sigil": "a@(packed) s{ Packed { u1 a; i4 b; };\n",
+            "main.sigil": "i4 main(v.) { r; sizeof(Packed) - 5; }\n",
+        })
+        assert rc == 0, (out, err)
+        packed_run = subprocess.run([os.path.join(work, "app")], capture_output=True, text=True)
+        assert packed_run.returncode == 0, (packed_run.returncode, out, err)
+
+        rc, out, err, work = build({
             "a.sigil": "s{ Vec2 { i4 x; i4 y; };\n",
             "b.sigil": "s{ Vec2 { f4 x; f4 y; };\n",
             "main.sigil": "i4 main(v.) { r; 0; }\n",
