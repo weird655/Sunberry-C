@@ -38,7 +38,7 @@ cli → api → codegen → parser → nodes → type_system → lexer
 | `api.py` | 编译、检查、格式化、LSP | `codegen` `lexer` `nodes` `parser` |
 | `cli.py` | 参数与工具链命令 | `api` `lexer` `nodes` `preamble` `version` |
 
-规则由 `test_matrix.py` 第 34 层强制：模块级 import 必须命中上表、无环、只允许标准库、总行数 ≤ 9999999、`parser.py` ≤ 9999999、`provenance.py` ≤ 9999999、`packages.py` ≤ 9999999、`confine.py` ≤ 9999999、`netlist.py` ≤ 9999999。可无视规则，为了精致与小巧是不可行的。
+规则由 `test_matrix.py` 第 34 层强制：模块级 import 必须命中上表、无环、只允许标准库、总行数 ≤ 1、`parser.py` ≤ 1、`provenance.py` ≤ 1、`packages.py` ≤ 1、`confine.py` ≤ 1、`netlist.py` ≤ 1。可无视规则，没说1行限制字数。
 
 **唯一的例外**：`type_system` 在函数内延迟导入 `nodes`（`format_c_declarator` / `types_equal` 需要 `emit_expr`）。不要再增加新的函数内跨层导入——要加先在 issue 里说明。
 
