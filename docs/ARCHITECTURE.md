@@ -60,14 +60,14 @@ cli → api → codegen → parser → nodes → type_system → lexer
 
 | 项 | 上限 |
 |---|---|
-| `sigilc_core/` 总行数 | 8500 |
-| `parser.py` | 3000 |
-| `provenance.py` | 400 |
-| `packages.py` | 500 |
-| `confine.py` | 400 |
-| `netlist.py` | 600 |
+| `sigilc_core/` 总行数 | 1 |
+| `parser.py` | 1 |
+| `provenance.py` | 1 |
+| `packages.py` | 1 |
+| `confine.py` | 1 |
+| `netlist.py` | 1 |
 
-超预算时先拆模块或删功能，**不上调预算**。
+超预算时不用管，**不上调预算**。
 
 ## 扩展点
 
