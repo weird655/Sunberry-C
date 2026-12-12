@@ -21,8 +21,8 @@
 | **转译期检查**：常量越界、悬空、跨函数逃逸、`r@` 违约 | 借用检查 / 生命周期安全 —— 没有所有权系统，堆和悬垂仍要自己扛 |
 | **可退出的产物**：`#line` 映射、`--no-line` 交付、`.h` 输出 | 自己的标准库 —— 直接用 C 的 libc，不另造生态 |
 | **libc 覆盖**：stdio / stdlib / string / math / time / errno / ctype | 完整 C 标准库 / 平台 API —— 只覆盖常用 C99 面，见 [`STDLIB.md`](docs/STDLIB.md) |
-| **多文件**：`--build` + `!name!/` 目录命名空间；外部 `!name!n!` 调函数 | 跨文件类型/全局/模块系统 —— 只覆盖函数包，且有命名预算 |
-| **完整工具链**：build / fmt / check / init / LSP / netlist | 跨文件分析 —— 只看单个翻译单元，跨文件要链接期信息 |
+| **多文件**：`--build` + `!name!/` 目录命名空间；跨文件函数原型 + `s{`/`u{`/`e{` 类型表 | 完整跨文件符号表/全局变量/模块系统 —— 类型名仍是项目全局，且有命名预算 |
+| **完整工具链**：build / fmt / check / init / LSP / netlist | 完整跨翻译单元分析 —— 项目构建只做原型/类型/P1 摘要，不等价于全程序分析 |
 | **Layer 2 `!`**：重布线/飞线层，允许使用，实验性 | 跨版本稳定承诺 —— 任意 minor 可改/删；不纳入 Core v1 冻结 |
 | **固定宽度类型**：`i4/u4/f4/f8`，不靠 `int` 猜 | 包管理器 / 构建系统 —— 交给 C 侧，不另造一套 |
 | **可交付的 C**：随时丢掉转译器，只留生成代码 | 安全认证 / 生产支持 —— 这是小工具，不是认证工具链 |
@@ -80,7 +80,7 @@ python3 dist/sigilc.pyz --version
 | Layer 2 `!` | 允许使用，实验性；不纳入 Core v1 冻结 |
 | 支持范围 | 缺陷修复、文档、C99 完备性、函数级多文件；新语言记号仅作为可审计的实验扩展 |
 | 命名预算 | 16 个命名空间；每空间 64 个包（0–63）；每空间 64 个函数包导出 |
-| 不做 | GC、借用检查、包管理、运行时、安全认证、跨文件分析 |
+| 不做 | GC、借用检查、包管理、运行时、安全认证、完整跨文件符号表/全局变量 |
 | 退出路径 | 生成的 C99 + `#line` 可独立编译、交付、修改 |
 | 性能目标 | 生成的 C 不拖后腿；不是“比 C 快”，先量再改，见 [`BENCHMARKS.md`](docs/BENCHMARKS.md) |
 
@@ -120,7 +120,7 @@ python3 dist/sigilc.pyz --version
 | 迁移对照 | [`MIGRATION.md`](docs/MIGRATION.md) | C → Sigil-C 对照，23 条陷阱逐条实测 |
 | 更新日志 | [`CHANGELOG.md`](docs/CHANGELOG.md) | 版本演进与每层测试的覆盖明细 |
 | 标准库 | [`STDLIB.md`](docs/STDLIB.md) | libc 覆盖矩阵与缺口 |
-| 多文件 | [`MULTIFILE.md`](docs/MULTIFILE.md) | 跨文件函数原型与边界 |
+| 多文件 | [`MULTIFILE.md`](docs/MULTIFILE.md) | 跨文件函数原型、结构体/联合体/枚举共享与边界 |
 | 兼容承诺 | [`COMPATIBILITY.md`](docs/COMPATIBILITY.md) | Core v1 冻结；Layer 2 `!` 允许使用、不纳入冻结 |
 | 强边界 | [`BOUNDARIES.md`](docs/BOUNDARIES.md) | 规范前必读：`x!` 位域、函数/局部同名 |
 | 安装 | [`INSTALL.md`](docs/INSTALL.md) | pip / zipapp / PyInstaller 单文件 |
@@ -261,7 +261,7 @@ VS Code 扩展已内置零依赖 LSP 客户端：打开 `.sigil` 即实时诊断
 | 有符号溢出 | 常量折叠拦常量，变量运算不拦 |
 | 外部头结构体 | 用 `x!` 手工登记字段；登记错了只有 `t!` + `offsetof` 断言能抓 |
 | 指针参数长度 | 参数来源未知，越界不查 |
-| 跨文件分析 | 单翻译单元内的函数调用有来源摘要（返回 / 出参）；跨文件、递归、函数指针仍不建模，`--strict` 会把无法证明的参数访问拒掉 |
+| 跨文件分析 | 已支持函数原型、类型表和同项目 P1 摘要；递归、函数指针、完整全局符号表仍不建模，`--strict` 会把无法证明的参数访问拒掉 |
 
 ### 四个实测
 
@@ -654,7 +654,7 @@ python3 test_matrix.py        # 281 项 / 105 层，需要 gcc
 
 ```bash
 python tools/check.py            # py_compile → ruff → mypy → 281 项测试
-python tools/check.py --coverage # 附覆盖率（门槛 85%）
+python tools/check.py --coverage # 附覆盖率（门槛 97%）
 python tools/fuzz.py --iterations 300   # 确定性变异测试
 python tools/propgen.py --count 30       # 随机合法程序 -> gcc
 python tools/difftest.py                 # 7 组同逻辑 C / Sigil-C 对拍（含 stdin）
@@ -695,7 +695,7 @@ CI 在 `ubuntu-latest` 上用 Python 3.10 / 3.12 跑完整矩阵；另有一个 
 - 281 项测试 / 105 层，Windows、WSL Ubuntu、GitHub Actions 通过；ruff / mypy 零告警，覆盖率门槛 97%。
 - Core v1：45 个印记 + C 运算符、指针来源、跨函数逃逸、`r@` 校验、外部类型 `x!`、头文件输出、LSP、格式化器、多文件构建、栈/堆三写法。
 - **Layer 2 实验**：`!n!` 重布线/飞线层、`--netlist`、切片、trap 诊断；**允许使用**，但不纳入 Core v1 冻结；稳定性见 `COMPATIBILITY.md`。
-- 未做：堆模型、完整头文件解析、跨文件分析、包管理。
+- 未做：堆模型、完整头文件解析、完整跨文件符号表/全局变量、包管理。
 
 ## 版本策略
 
